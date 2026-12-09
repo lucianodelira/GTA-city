@@ -61,9 +61,8 @@ h2 { color: #f0c040; font-size: 1.2em; margin-bottom: 10px; text-transform: uppe
 const center = [-6.890, -38.555];
 const map = L.map('map', { zoomControl: false }).setView(center, 14);
 
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; OpenStreetMap &copy; CARTO',
-  subdomains: 'abcd',
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   maxZoom: 19
 }).addTo(map);
 
