@@ -3,297 +3,250 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Cajazeiras - GTA Style</title>
+<title>Cajazeiras GTA Online</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0d0d0d; color: #eee; height: 100vh; overflow: hidden; }
-#map { height: 100vh; width: 100%; }
-.panel { position: absolute; z-index: 1000; background: rgba(15,15,20,0.94); border: 2px solid #c9a227; border-radius: 14px; padding: 14px; box-shadow: 0 0 25px rgba(201,162,39,0.25); backdrop-filter: blur(6px); }
-#missions { top: 12px; left: 12px; width: 320px; max-height: 72vh; overflow-y: auto; }
-#stats { top: 12px; right: 12px; width: 220px; text-align: center; }
-#shop, #creator { display: none; position: absolute; z-index: 1001; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 90%; max-width: 420px; max-height: 80vh; overflow-y: auto; }
-h2 { color: #c9a227; font-size: 1.15em; letter-spacing: 1px; margin-bottom: 10px; text-transform: uppercase; }
-.mission { background: rgba(255,255,255,0.04); margin: 7px 0; padding: 10px; border-radius: 8px; border-left: 4px solid #555; cursor: pointer; }
-.mission.unlocked { border-left-color: #c9a227; }
-.mission.completed { border-left-color: #22c55e; opacity: 0.75; }
-.mission.locked { opacity: 0.45; pointer-events: none; }
-.mission-title { font-weight: 600; }
-.mission-desc { font-size: 0.82em; color: #aaa; margin-top: 3px; }
-.progress { height: 5px; background: #333; border-radius: 3px; margin-top: 6px; }
-.progress > div { height: 100%; background: #c9a227; }
-.btn { background: #c9a227; color: #111; border: none; padding: 9px 12px; border-radius: 7px; font-weight: 700; width: 100%; margin-top: 8px; cursor: pointer; }
-.btn.secondary { background: #333; color: #eee; }
-.stat { margin: 6px 0; font-size: 1.1em; }
-.stat span { color: #c9a227; font-weight: 700; }
-.blip { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; }
-.player { background: #3b82f6; border: 3px solid #fff; border-radius: 50%; width: 18px; height: 18px; box-shadow: 0 0 12px #3b82f6; }
-@media (max-width: 640px) {
-  #missions { width: 240px; font-size: 0.9em; }
-  #stats { width: 160px; }
+body { margin:0; font-family:system-ui; background:#0d0d0d; color:#eee; height:100vh; overflow:hidden; }
+#map { height:100vh; }
+.panel { position:absolute; z-index:1000; background:rgba(15,15,20,0.95); border:2px solid #c9a227; border-radius:14px; padding:14px; }
+#missions { top:12px; left:12px; width:300px; max-height:65vh; overflow-y:auto; }
+#stats { top:12px; right:12px; width:190px; text-align:center; }
+.mission { background:rgba(255,255,255,0.05); margin:6px 0; padding:10px; border-radius:8px; border-left:4px solid #555; cursor:pointer; }
+.mission.unlocked { border-left-color:#c9a227; }
+.mission.completed { border-left-color:#22c55e; }
+.mission.active { border-left-color:#ff1493; background:rgba(255,20,147,0.18); }
+.btn { background:#c9a227; color:#111; border:none; padding:9px; border-radius:7px; font-weight:700; width:100%; margin-top:8px; cursor:pointer; }
+.stat span { color:#c9a227; font-weight:700; }
+
+/* Minimapa */
+#minimap-container {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: 4px solid #c9a227;
+  box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  overflow: hidden;
+  z-index: 1000;
+  background: #111;
 }
+#minimap { width: 100%; height: 100%; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 
+<!-- Minimapa -->
+<div id="minimap-container">
+  <div id="minimap"></div>
+</div>
+
 <div id="missions" class="panel">
-  <h2>Missões</h2>
-  <div id="mission-list"></div>
-  <button class="btn" onclick="openShop()">Loja / Recompensas</button>
-  <button class="btn secondary" onclick="openCreator()">Criar Missão</button>
+  <h2 style="color:#c9a227; margin:0 0 10px 0">MISSÕES ONLINE</h2>
+  <div id="list"></div>
 </div>
 
 <div id="stats" class="panel">
-  <h2>Status</h2>
-  <div class="stat">Pontos: <span id="pts">0</span></div>
-  <div class="stat">Respeito: <span id="rep">0</span></div>
-  <div class="stat">Dinheiro: <span id="cash">R$ 0</span></div>
+  <div>Pontos: <span id="pts">0</span></div>
+  <div>Respeito: <span id="rep">0</span></div>
+  <div>Dinheiro: <span id="cash">0</span></div>
+  <button class="btn" onclick="login()">Entrar / Nick</button>
   <button class="btn" onclick="startGPS()">Ativar GPS</button>
+  <button class="btn" onclick="clearRoute()" style="background:#333;color:#fff">Limpar Rota</button>
 </div>
 
-<div id="shop" class="panel">
-  <h2>Loja</h2>
-  <div id="shop-items"></div>
-  <button class="btn secondary" onclick="closeModals()">Fechar</button>
-</div>
-
-<div id="creator" class="panel">
-  <h2>Criar Missão Personalizada</h2>
-  <input id="c-title" placeholder="Nome da missão" style="width:100%;padding:8px;margin:6px 0;background:#222;border:1px solid #444;color:#fff;border-radius:6px;">
-  <input id="c-desc" placeholder="Descrição" style="width:100%;padding:8px;margin:6px 0;background:#222;border:1px solid #444;color:#fff;border-radius:6px;">
-  <input id="c-lat" placeholder="Latitude" style="width:48%;padding:8px;margin:6px 0;background:#222;border:1px solid #444;color:#fff;border-radius:6px;">
-  <input id="c-lng" placeholder="Longitude" style="width:48%;padding:8px;margin:6px 0;background:#222;border:1px solid #444;color:#fff;border-radius:6px;">
-  <input id="c-prize" placeholder="Prêmio (ex: 100 pontos)" style="width:100%;padding:8px;margin:6px 0;background:#222;border:1px solid #444;color:#fff;border-radius:6px;">
-  <button class="btn" onclick="createCustomMission()">Criar Missão</button>
-  <button class="btn secondary" onclick="closeModals()">Cancelar</button>
-</div>
+<!-- Sons -->
+<audio id="sound-start" preload="auto">
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-video-game-win-2016.mp3" type="audio/mpeg">
+</audio>
+<audio id="sound-complete" preload="auto">
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-achievement-bell-600.mp3" type="audio/mpeg">
+</audio>
 
 <script>
+const API = 'COLE_A_URL_DO_APPS_SCRIPT_AQUI';
 const map = L.map('map', { zoomControl: false }).setView([-6.890, -38.555], 14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap',
-  maxZoom: 19
-}).addTo(map);
-L.control.zoom({ position: 'bottomright' }).addTo(map);
+const miniMap = L.map('minimap', { 
+  zoomControl: false, 
+  attributionControl: false,
+  dragging: false,
+  scrollWheelZoom: false,
+  doubleClickZoom: false
+}).setView([-6.890, -38.555], 16);
 
-const locations = [
-  {id:1, name:"Cristo Redentor", lat:-6.8947, lng:-38.5506, icon:"🏔"},
-  {id:2, name:"Catedral", lat:-6.8869, lng:-38.5577, icon:"✝"},
-  {id:3, name:"Teatro ICA", lat:-6.8900, lng:-38.5575, icon:"🎭"},
-  {id:4, name:"Açude Grande", lat:-6.8878, lng:-38.5687, icon:"🌊"},
-  {id:5, name:"Praça Xamegão", lat:-6.8899, lng:-38.5571, icon:"📍"},
-  {id:6, name:"Centro Histórico", lat:-6.8890, lng:-38.5560, icon:"🏛"},
-  {id:7, name:"Mercado Central", lat:-6.8885, lng:-38.5585, icon:"🛒"},
-  {id:8, name:"Parque da Criança", lat:-6.8920, lng:-38.5530, icon:"🌳"}
-];
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(miniMap);
 
-// 30 missões com desbloqueio
-const baseMissions = [
-  {id:1, title:"Primeiro Contato", desc:"Visite a Praça Xamegão", loc:5, req:1, points:20, respect:5, unlocks:[2,3], requires:[]},
-  {id:2, title:"Fé Inicial", desc:"Visite a Catedral", loc:2, req:1, points:25, respect:8, unlocks:[4], requires:[1]},
-  {id:3, title:"Cultura Local", desc:"Visite o Teatro ICA", loc:3, req:1, points:25, respect:8, unlocks:[5], requires:[1]},
-  {id:4, title:"Vista Panorâmica", desc:"Suba o Cristo Redentor", loc:1, req:1, points:40, respect:15, unlocks:[6,7], requires:[2]},
-  {id:5, title:"Águas do Sertão", desc:"Vá ao Açude Grande", loc:4, req:1, points:30, respect:10, unlocks:[8], requires:[3]},
-  {id:6, title:"Devoto 3x", desc:"Visite a Catedral 3 vezes", loc:2, req:3, points:60, respect:20, unlocks:[9], requires:[4]},
-  {id:7, title:"Explorador", desc:"Visite o Centro Histórico", loc:6, req:1, points:30, respect:10, unlocks:[10], requires:[4]},
-  {id:8, title:"Relaxar", desc:"Visite o Parque da Criança", loc:8, req:1, points:25, respect:8, unlocks:[11], requires:[5]},
-  {id:9, title:"Fiel Assíduo", desc:"Catedral 5 vezes", loc:2, req:5, points:100, respect:30, unlocks:[12], requires:[6]},
-  {id:10, title:"Compras", desc:"Passe no Mercado Central", loc:7, req:1, points:20, respect:5, unlocks:[13], requires:[7]},
-  {id:11, title:"Natureza", desc:"Açude 2 vezes", loc:4, req:2, points:50, respect:15, unlocks:[14], requires:[8]},
-  {id:12, title:"Peregrino", desc:"Cristo Redentor 2x", loc:1, req:2, points:70, respect:25, unlocks:[15], requires:[9]},
-  {id:13, title:"Vida Urbana", desc:"Praça Xamegão 3x", loc:5, req:3, points:50, respect:15, unlocks:[16], requires:[10]},
-  {id:14, title:"Contemplação", desc:"Cristo + Açude no mesmo dia", loc:1, req:1, points:40, respect:12, unlocks:[17], requires:[11]},
-  {id:15, title:"Respeito Máximo", desc:"Teatro 3x", loc:3, req:3, points:80, respect:30, unlocks:[18], requires:[12]},
-  {id:16, title:"Rei da Praça", desc:"Xamegão 5x", loc:5, req:5, points:90, respect:25, unlocks:[19], requires:[13]},
-  {id:17, title:"Guardião", desc:"Centro Histórico 2x", loc:6, req:2, points:45, respect:15, unlocks:[20], requires:[14]},
-  {id:18, title:"Artista", desc:"Teatro + Mercado", loc:3, req:1, points:35, respect:12, unlocks:[21], requires:[15]},
-  {id:19, title:"Lenda Local", desc:"Visite todos os locais principais", loc:5, req:1, points:120, respect:50, unlocks:[22], requires:[16]},
-  {id:20, title:"Mestre da Fé", desc:"Catedral 7x", loc:2, req:7, points:150, respect:40, unlocks:[23], requires:[17]},
-  {id:21, title:"Explorador Avançado", desc:"Parque 3x", loc:8, req:3, points:60, respect:20, unlocks:[24], requires:[18]},
-  {id:22, title:"Ícone da Cidade", desc:"Cristo 4x", loc:1, req:4, points:130, respect:45, unlocks:[25], requires:[19]},
-  {id:23, title:"Patrono", desc:"Catedral 10x", loc:2, req:10, points:200, respect:60, unlocks:[26], requires:[20]},
-  {id:24, title:"Amigo da Natureza", desc:"Açude 4x", loc:4, req:4, points:80, respect:25, unlocks:[27], requires:[21]},
-  {id:25, title:"Lenda Viva", desc:"Xamegão 8x", loc:5, req:8, points:140, respect:40, unlocks:[28], requires:[22]},
-  {id:26, title:"Santo da Cidade", desc:"Catedral 15x", loc:2, req:15, points:300, respect:100, unlocks:[29], requires:[23]},
-  {id:27, title:"Guardião do Açude", desc:"Açude 6x", loc:4, req:6, points:100, respect:35, unlocks:[30], requires:[24]},
-  {id:28, title:"Rei de Cajazeiras", desc:"Visite 5 locais diferentes", loc:5, req:1, points:180, respect:70, unlocks:[], requires:[25]},
-  {id:29, title:"Mestre Supremo", desc:"Complete 20 missões", loc:2, req:1, points:250, respect:90, unlocks:[], requires:[26]},
-  {id:30, title:"Lenda Final", desc:"Cristo Redentor 5x", loc:1, req:5, points:200, respect:80, unlocks:[], requires:[27]}
-];
-
-let customMissions = JSON.parse(localStorage.getItem('customMissions') || '[]');
-let completed = JSON.parse(localStorage.getItem('completed') || '[]');
-let visits = JSON.parse(localStorage.getItem('visits') || '{}');
-let points = parseInt(localStorage.getItem('points') || '0');
-let respect = parseInt(localStorage.getItem('respect') || '0');
-let cash = parseInt(localStorage.getItem('cash') || '0');
-let inside = {};
+let nickname = localStorage.getItem('nickname') || '';
+let player = {points:0, respect:0, cash:0, completed:[]};
+let missions = [];
+let markers = {};
 let playerMarker = null;
+let miniPlayerMarker = null;
 let watchId = null;
+let routeLayer = null;
+let activeMission = null;
+let lastRouteUpdate = 0;
 
-locations.forEach(l => { if (!visits[l.id]) visits[l.id] = 0; inside[l.id] = false; });
-
-function save() {
-  localStorage.setItem('completed', JSON.stringify(completed));
-  localStorage.setItem('visits', JSON.stringify(visits));
-  localStorage.setItem('points', points);
-  localStorage.setItem('respect', respect);
-  localStorage.setItem('cash', cash);
-  localStorage.setItem('customMissions', JSON.stringify(customMissions));
-  updateStats();
+async function apiGet(params) {
+  const res = await fetch(API + '?' + new URLSearchParams(params));
+  return res.json();
+}
+async function apiPost(data) {
+  const res = await fetch(API, {method:'POST', body:JSON.stringify(data)});
+  return res.json();
 }
 
-function updateStats() {
-  document.getElementById('pts').textContent = points;
-  document.getElementById('rep').textContent = respect;
-  document.getElementById('cash').textContent = 'R$ ' + cash;
+async function loadEverything() {
+  if (!nickname) return;
+  player = await apiGet({action:'getPlayer', nickname});
+  missions = await apiGet({action:'getMissions'});
+  updateUI();
+  renderMissions();
 }
 
-function isUnlocked(m) {
-  if (m.requires.length === 0) return true;
-  return m.requires.every(id => completed.includes(id));
+function updateUI() {
+  document.getElementById('pts').textContent = player.points || 0;
+  document.getElementById('rep').textContent = player.respect || 0;
+  document.getElementById('cash').textContent = player.cash || 0;
+}
+
+function playSound(id) {
+  const audio = document.getElementById(id);
+  if (audio) {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
 }
 
 function renderMissions() {
-  const list = document.getElementById('mission-list');
+  const list = document.getElementById('list');
   list.innerHTML = '';
-  const all = [...baseMissions, ...customMissions];
-  all.forEach(m => {
-    const done = completed.includes(m.id);
-    const unlocked = isUnlocked(m);
-    const v = visits[m.loc] || 0;
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+
+  missions.forEach(m => {
+    const done = player.completed?.includes(m.id);
     const div = document.createElement('div');
-    div.className = `mission ${done ? 'completed' : unlocked ? 'unlocked' : 'locked'}`;
-    div.innerHTML = `
-      <div class="mission-title">${done ? '✅' : unlocked ? '🎯' : '🔒'} ${m.title}</div>
-      <div class="mission-desc">${m.desc}</div>
-      ${unlocked && !done ? `<div class="progress"><div style="width:${Math.min(100,(v/m.req)*100)}%"></div></div><small>${Math.min(v,m.req)}/${m.req}</small>` : ''}
-    `;
-    if (unlocked && !done) {
-      div.onclick = () => {
-        const loc = locations.find(l => l.id === m.loc);
-        if (loc) map.setView([loc.lat, loc.lng], 16);
-      };
-    }
+    div.className = `mission ${done ? 'completed' : 'unlocked'} ${activeMission?.id === m.id ? 'active' : ''}`;
+    div.innerHTML = `<strong>${m.title}</strong><br><small>${m.description || ''}</small>`;
+    div.onclick = () => selectMission(m);
     list.appendChild(div);
+
+    if (m.lat && m.lng) {
+      markers[m.id] = L.marker([m.lat, m.lng]).addTo(map)
+        .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br>
+          <button onclick="selectMissionById('${m.id}')">Traçar Rota</button><br>
+          <button onclick="claim('${m.id}')">Cheguei primeiro!</button>`);
+    }
   });
 }
 
-function registerVisit(locId) {
-  visits[locId] = (visits[locId] || 0) + 1;
-  const all = [...baseMissions, ...customMissions];
-  all.forEach(m => {
-    if (m.loc === locId && !completed.includes(m.id) && isUnlocked(m) && visits[locId] >= m.req) {
-      completed.push(m.id);
-      points += m.points || 0;
-      respect += m.respect || 0;
-      alert(`Missão concluída: ${m.title}\n+${m.points||0} pts | +${m.respect||0} respeito`);
-    }
-  });
-  save();
+function selectMissionById(id) {
+  const m = missions.find(x => x.id === id);
+  if (m) selectMission(m);
+}
+
+function selectMission(m) {
+  activeMission = m;
+  playSound('sound-start');
   renderMissions();
+  updateRoute();
+}
+
+async function updateRoute() {
+  if (!activeMission || !playerMarker) return;
+  const now = Date.now();
+  if (now - lastRouteUpdate < 4000) return;
+  lastRouteUpdate = now;
+
+  const pos = playerMarker.getLatLng();
+  const url = `https://router.project-osrm.org/route/v1/driving/${pos.lng},${pos.lat};${activeMission.lng},${activeMission.lat}?overview=full&geometries=geojson`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.routes?.[0]) {
+      if (routeLayer) map.removeLayer(routeLayer);
+      const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+      routeLayer = L.polyline(coords, {
+        color: '#ff1493',
+        weight: 7,
+        opacity: 0.92,
+        dashArray: '12, 10'
+      }).addTo(map);
+    }
+  } catch (e) {}
+}
+
+function clearRoute() {
+  activeMission = null;
+  if (routeLayer) map.removeLayer(routeLayer);
+  routeLayer = null;
+  renderMissions();
+}
+
+async function claim(id) {
+  const res = await apiPost({action:'claimMission', missionId:id, nickname});
+  if (res.success) {
+    playSound('sound-complete');
+    player.points = (player.points || 0) + 100;
+    player.completed = player.completed || [];
+    if (!player.completed.includes(id)) player.completed.push(id);
+    await apiPost({action:'savePlayer', ...player, nickname});
+    clearRoute();
+    loadEverything();
+  }
+  alert(res.message);
+}
+
+function login() {
+  nickname = prompt('Digite seu nick:') || 'Jogador' + Math.floor(Math.random()*1000);
+  localStorage.setItem('nickname', nickname);
+  loadEverything();
 }
 
 function startGPS() {
-  if (!navigator.geolocation) return alert('GPS não suportado');
+  if (!navigator.geolocation) return alert('GPS não disponível');
   if (watchId) navigator.geolocation.clearWatch(watchId);
+
   watchId = navigator.geolocation.watchPosition(pos => {
-    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+
     if (!playerMarker) {
       playerMarker = L.marker([lat, lng], {
-        icon: L.divIcon({ html: '<div class="player"></div>', iconSize: [18,18], iconAnchor: [9,9] })
+        icon: L.divIcon({
+          html: '<div style="background:#3b82f6;border:3px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 0 10px #3b82f6"></div>',
+          iconSize: [16,16], iconAnchor: [8,8]
+        })
       }).addTo(map);
-    } else playerMarker.setLatLng([lat, lng]);
+    } else {
+      playerMarker.setLatLng([lat, lng]);
+    }
 
-    locations.forEach(loc => {
-      const dist = map.distance([lat, lng], [loc.lat, loc.lng]);
-      if (dist < 120 && !inside[loc.id]) {
-        inside[loc.id] = true;
-        registerVisit(loc.id);
-      } else if (dist >= 120 && inside[loc.id]) {
-        inside[loc.id] = false;
-      }
-    });
-  }, () => alert('Permita a localização'), { enableHighAccuracy: true });
+    // Atualiza minimapa
+    miniMap.setView([lat, lng], 16);
+    if (!miniPlayerMarker) {
+      miniPlayerMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: '<div style="background:#3b82f6;border:2px solid #fff;border-radius:50%;width:12px;height:12px"></div>',
+          iconSize: [12,12], iconAnchor: [6,6]
+        })
+      }).addTo(miniMap);
+    } else {
+      miniPlayerMarker.setLatLng([lat, lng]);
+    }
+
+    updateRoute();
+  }, null, {enableHighAccuracy: true});
 }
 
-// Loja
-const shopItems = [
-  {name: "Respeito +10", cost: 50, type: "respect", value: 10},
-  {name: "Dinheiro R$ 50", cost: 80, type: "cash", value: 50},
-  {name: "Respeito +25", cost: 120, type: "respect", value: 25},
-  {name: "Dinheiro R$ 150", cost: 200, type: "cash", value: 150},
-  {name: "Título: Respeitado", cost: 300, type: "title", value: "Respeitado"},
-  {name: "Título: Lenda", cost: 800, type: "title", value: "Lenda"}
-];
-
-function openShop() {
-  const el = document.getElementById('shop-items');
-  el.innerHTML = shopItems.map((item, i) => `
-    <div style="margin:10px 0;padding:10px;background:#1a1a1a;border-radius:8px;">
-      <strong>${item.name}</strong> — ${item.cost} pts
-      <button class="btn" style="margin-top:6px;" onclick="buy(${i})">Comprar</button>
-    </div>
-  `).join('');
-  document.getElementById('shop').style.display = 'block';
-}
-
-function buy(i) {
-  const item = shopItems[i];
-  if (points < item.cost) return alert('Pontos insuficientes');
-  points -= item.cost;
-  if (item.type === 'respect') respect += item.value;
-  if (item.type === 'cash') cash += item.value;
-  if (item.type === 'title') alert('Título desbloqueado: ' + item.value);
-  save();
-  alert('Compra realizada!');
-  openShop();
-}
-
-function openCreator() {
-  document.getElementById('creator').style.display = 'block';
-}
-
-function closeModals() {
-  document.getElementById('shop').style.display = 'none';
-  document.getElementById('creator').style.display = 'none';
-}
-
-function createCustomMission() {
-  const title = document.getElementById('c-title').value;
-  const desc = document.getElementById('c-desc').value;
-  const lat = parseFloat(document.getElementById('c-lat').value);
-  const lng = parseFloat(document.getElementById('c-lng').value);
-  const prize = document.getElementById('c-prize').value;
-  if (!title || isNaN(lat) || isNaN(lng)) return alert('Preencha corretamente');
-
-  const id = 1000 + customMissions.length;
-  customMissions.push({
-    id, title, desc, loc: 0, req: 1, points: 50, respect: 15,
-    requires: [], custom: true, lat, lng, prize
-  });
-  // Adiciona marcador temporário
-  L.marker([lat, lng]).addTo(map).bindPopup(`<b>${title}</b><br>${desc}<br>Prêmio: ${prize}`);
-  save();
-  renderMissions();
-  closeModals();
-  alert('Missão criada!');
-}
-
-// Marcadores iniciais
-locations.forEach(loc => {
-  L.marker([loc.lat, loc.lng], {
-    icon: L.divIcon({
-      html: `<div class="blip" style="background:#c9a227">${loc.icon}</div>`,
-      iconSize: [28,28], iconAnchor: [14,14]
-    })
-  }).addTo(map).bindPopup(`<b>${loc.name}</b>`);
-});
-
-updateStats();
-renderMissions();
+setInterval(loadEverything, 10000);
+if (nickname) loadEverything();
 </script>
 </body>
 </html>
