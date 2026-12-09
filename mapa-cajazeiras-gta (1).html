@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cajazeiras Map - Missões com GPS</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0a0a0a; color: #e0e0e0; height: 100vh; overflow: hidden; }
+#map { height: 100vh; width: 100%; }
+.leaflet-container { background: #1a1a2e; }
+.ui-panel { position: absolute; z-index: 1000; background: rgba(10, 10, 20, 0.92); border: 2px solid #f0c040; border-radius: 12px; padding: 15px; box-shadow: 0 0 20px rgba(240, 192, 64, 0.3); backdrop-filter: blur(5px); }
+#mission-panel { top: 15px; left: 15px; width: 300px; max-height: 75vh; overflow-y: auto; }
+#status-panel { top: 15px; right: 15px; width: 210px; text-align: center; }
+h2 { color: #f0c040; font-size: 1.2em; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+.mission { background: rgba(255,255,255,0.05); margin: 8px 0; padding: 10px; border-radius: 8px; border-left: 4px solid #888; cursor: pointer; transition: all 0.2s; }
+.mission:hover { background: rgba(240, 192, 64, 0.15); }
+.mission.completed { border-left-color: #22c55e; opacity: 0.75; }
+.mission.active { border-left-color: #f0c040; background: rgba(240, 192, 64, 0.1); }
+.mission-title { font-weight: bold; color: #fff; }
+.mission-desc { font-size: 0.85em; color: #aaa; margin-top: 4px; }
+.progress-bar { height: 6px; background: #333; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.progress-fill { height: 100%; background: #f0c040; transition: width 0.3s; }
+#points { font-size: 1.8em; color: #f0c040; font-weight: bold; }
+.btn { background: #f0c040; color: #000; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px; width: 100%; }
+.btn:hover { background: #ffd700; }
+.player-marker { background: #3b82f6; border: 3px solid #fff; border-radius: 50%; width: 18px; height: 18px; box-shadow: 0 0 12px #3b82f6; }
+.blip { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; color: #000; }
+.legend { position: absolute; bottom: 20px; left: 20px; z-index: 1000; background: rgba(0,0,0,0.85); padding: 10px; border-radius: 8px; font-size: 0.8em; }
+@media (max-width: 600px) {
+  #mission-panel { width: 230px; top: 10px; left: 10px; font-size: 0.9em; }
+  #status-panel { width: 150px; top: 10px; right: 10px; }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="mission-panel" class="ui-panel">
+  <h2>📋 Missões GPS</h2>
+  <div id="missions-list"></div>
+  <button class="btn" onclick="resetAll()">Reiniciar Tudo</button>
+</div>
+
+<div id="status-panel" class="ui-panel">
+  <h2>Pontos</h2>
+  <div id="points">0</div>
+  <div style="margin-top:6px; font-size:0.85em; color:#aaa;">Visitas detectadas pelo GPS</div>
+  <button class="btn" onclick="locateMe()">📍 Ativar GPS</button>
+</div>
+
+<div class="legend">
+  <div><span style="color:#f0c040">●</span> Em progresso</div>
+  <div><span style="color:#22c55e">●</span> Concluída</div>
+  <div><span style="color:#3b82f6">●</span> Você (GPS)</div>
+</div>
+
+<script>
+const center = [-6.890, -38.555];
+const map = L.map('map', { zoomControl: false }).setView(center, 14);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  subdomains: 'abcd',
+  maxZoom: 19
+}).addTo(map);
+
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+const locations = [
+  { id: 1, name: "Cristo Redentor", lat: -6.8947, lng: -38.5506, type: "viewpoint", desc: "Vista panorâmica da cidade", pointsPerVisit: 20 },
+  { id: 2, name: "Catedral N. Sra. da Piedade", lat: -6.8869, lng: -38.5577, type: "church", desc: "Maior torre da Paraíba", pointsPerVisit: 15 },
+  { id: 3, name: "Teatro Íracles Pires", lat: -6.8900, lng: -38.5575, type: "culture", desc: "Casa da cultura", pointsPerVisit: 15 },
+  { id: 4, name: "Açude Grande", lat: -6.8878, lng: -38.5687, type: "nature", desc: "Margens do açude", pointsPerVisit: 10 },
+  { id: 5, name: "Praça do Xamegão", lat: -6.8899, lng: -38.5571, type: "square", desc: "Centro da cidade", pointsPerVisit: 10 }
+];
+
+const missions = [
+  { id: 1, title: "A Vista do Alto", desc: "Visite o Cristo Redentor 1 vez", locationId: 1, required: 1, bonus: 30 },
+  { id: 2, title: "Fé 3x", desc: "Visite a Catedral 3 vezes", locationId: 2, required: 3, bonus: 50 },
+  { id: 3, title: "Arte no Sertão", desc: "Visite o Teatro ICA 1 vez", locationId: 3, required: 1, bonus: 25 },
+  { id: 4, title: "Águas do Sertão", desc: "Vá ao Açude Grande 1 vez", locationId: 4, required: 1, bonus: 20 },
+  { id: 5, title: "Centro 3x", desc: "Passeie na Praça do Xamegão 3 vezes", locationId: 5, required: 3, bonus: 50 }
+];
+
+// State
+let points = parseInt(localStorage.getItem('cajazeiras_points') || '0');
+let visitCounts = JSON.parse(localStorage.getItem('cajazeiras_visits') || '{}');
+let insideZones = {}; // track if currently inside to count only on entry
+let playerMarker = null;
+let watchId = null;
+
+locations.forEach(l => {
+  if (!visitCounts[l.id]) visitCounts[l.id] = 0;
+  insideZones[l.id] = false;
+});
+
+function getIconEmoji(type) {
+  if (type === 'church') return '✝';
+  if (type === 'viewpoint') return '🏔';
+  if (type === 'culture') return '🎭';
+  if (type === 'nature') return '🌊';
+  return '📍';
+}
+
+function createBlip(loc) {
+  const count = visitCounts[loc.id] || 0;
+  const mission = missions.find(m => m.locationId === loc.id);
+  const done = mission && count >= mission.required;
+  const color = done ? '#22c55e' : '#f0c040';
+  const icon = L.divIcon({
+    className: 'custom-blip',
+    html: `<div class="blip" style="background:${color}">${getIconEmoji(loc.type)}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13]
+  });
+  return L.marker([loc.lat, loc.lng], { icon }).bindPopup(
+    `<b>${loc.name}</b><br>${loc.desc}<br>Visitas: ${count}<br>+${loc.pointsPerVisit} pts por visita<br>
+    <button onclick="manualCheckIn(${loc.id})" style="margin-top:6px;background:#f0c040;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;font-weight:bold;">Check-in Manual</button>`
+  );
+}
+
+const markers = {};
+locations.forEach(loc => {
+  markers[loc.id] = createBlip(loc).addTo(map);
+});
+
+function updateMarker(locId) {
+  const loc = locations.find(l => l.id === locId);
+  markers[locId].setIcon(L.divIcon({
+    className: 'custom-blip',
+    html: `<div class="blip" style="background:${(visitCounts[locId] >= (missions.find(m=>m.locationId===locId)?.required||1)) ? '#22c55e' : '#f0c040'}">${getIconEmoji(loc.type)}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13]
+  }));
+}
+
+function saveState() {
+  localStorage.setItem('cajazeiras_points', points);
+  localStorage.setItem('cajazeiras_visits', JSON.stringify(visitCounts));
+}
+
+function renderMissions() {
+  const list = document.getElementById('missions-list');
+  list.innerHTML = '';
+  missions.forEach(m => {
+    const count = visitCounts[m.locationId] || 0;
+    const done = count >= m.required;
+    const div = document.createElement('div');
+    div.className = `mission ${done ? 'completed' : 'active'}`;
+    const pct = Math.min(100, (count / m.required) * 100);
+    div.innerHTML = `
+      <div class="mission-title">${done ? '✅' : '🎯'} ${m.title}</div>
+      <div class="mission-desc">${m.desc}</div>
+      <div style="font-size:0.85em; margin-top:4px;">Progresso: ${Math.min(count, m.required)} / ${m.required}</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+      ${done ? `<div style="color:#22c55e;font-size:0.8em;margin-top:4px;">Bônus: +${m.bonus} pts</div>` : ''}
+    `;
+    div.onclick = () => {
+      const loc = locations.find(l => l.id === m.locationId);
+      map.setView([loc.lat, loc.lng], 16);
+      markers[m.locationId].openPopup();
+    };
+    list.appendChild(div);
+  });
+  document.getElementById('points').textContent = points;
+}
+
+function registerVisit(locId, isManual = false) {
+  const loc = locations.find(l => l.id === locId);
+  if (!loc) return;
+
+  visitCounts[locId] = (visitCounts[locId] || 0) + 1;
+  points += loc.pointsPerVisit;
+
+  // Check if mission completed and give bonus
+  const mission = missions.find(m => m.locationId === locId);
+  if (mission && visitCounts[locId] === mission.required) {
+    points += mission.bonus;
+    alert(`Missão concluída! +${mission.bonus} bônus 🎉\nTotal: ${points} pts`);
+  } else {
+    alert(`Visita registrada! +${loc.pointsPerVisit} pts\n(${visitCounts[locId]}x em ${loc.name})`);
+  }
+
+  saveState();
+  updateMarker(locId);
+  renderMissions();
+}
+
+function manualCheckIn(locId) {
+  registerVisit(locId, true);
+}
+
+function resetAll() {
+  if (confirm('Reiniciar pontos e visitas?')) {
+    points = 0;
+    visitCounts = {};
+    locations.forEach(l => visitCounts[l.id] = 0);
+    insideZones = {};
+    locations.forEach(l => insideZones[l.id] = false);
+    saveState();
+    locations.forEach(l => updateMarker(l.id));
+    renderMissions();
+  }
+}
+
+function locateMe() {
+  if (!navigator.geolocation) {
+    alert('GPS não suportado neste dispositivo.');
+    return;
+  }
+  if (watchId) navigator.geolocation.clearWatch(watchId);
+
+  watchId = navigator.geolocation.watchPosition(
+    pos => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      if (!playerMarker) {
+        playerMarker = L.marker([lat, lng], {
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="player-marker"></div>',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          })
+        }).addTo(map).bindPopup('Você (GPS)');
+      } else {
+        playerMarker.setLatLng([lat, lng]);
+      }
+
+      // Proximity check (150 meters)
+      locations.forEach(loc => {
+        const dist = map.distance([lat, lng], [loc.lat, loc.lng]);
+        const isInside = dist < 150;
+
+        if (isInside && !insideZones[loc.id]) {
+          // Just entered the zone
+          insideZones[loc.id] = true;
+          registerVisit(loc.id);
+        } else if (!isInside && insideZones[loc.id]) {
+          // Left the zone — ready for next visit
+          insideZones[loc.id] = false;
+        }
+      });
+    },
+    err => {
+      console.warn(err);
+      alert('Permissão de GPS negada ou erro. Ative a localização e tente de novo.');
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+  );
+}
+
+renderMissions();
+locateMe(); // try to start GPS
+</script>
+</body>
+</html>
