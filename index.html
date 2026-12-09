@@ -106,7 +106,7 @@ body {
 }
 #minimap { width: 100%; height: 100%; }
 
-#shop-modal {
+#shop-modal, #task-modal {
   display: none;
   position: fixed;
   top: 50%;
@@ -119,8 +119,7 @@ body {
   padding: 20px;
   width: 90%;
   max-width: 380px;
-  max-height: 80vh;
-  overflow-y: auto;
+  text-align: center;
 }
 .shop-item {
   background: rgba(255,255,255,0.06);
@@ -132,19 +131,18 @@ body {
   align-items: center;
 }
 
-/* Ícones estilo GTA */
 .gta-blip {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 3px solid #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   color: #000;
-  box-shadow: 0 0 8px rgba(0,0,0,0.6);
+  box-shadow: 0 0 10px rgba(0,0,0,0.7);
 }
 
 @media (max-width: 600px) {
@@ -191,6 +189,13 @@ body {
   <button class="btn secondary" onclick="closeShop()" style="margin-top:15px;">Fechar</button>
 </div>
 
+<div id="task-modal">
+  <h2 id="task-title" style="color:#c9a227; margin-bottom:10px;">Você chegou!</h2>
+  <p id="task-desc" style="margin-bottom:20px; font-size:1.05em;"></p>
+  <button class="btn" onclick="completeCurrentMission()">Concluir Missão</button>
+  <button class="btn secondary" onclick="closeTask()" style="margin-top:8px;">Depois</button>
+</div>
+
 <audio id="sound-start" preload="auto">
   <source src="https://assets.mixkit.co/sfx/preview/mixkit-video-game-win-2016.mp3" type="audio/mpeg">
 </audio>
@@ -224,7 +229,7 @@ let activeMission = null;
 let lastRouteUpdate = 0;
 let currentLat = null;
 let currentLng = null;
-let claiming = false;
+let pendingMission = null;
 
 const shopItems = [
   { name: "Respeito +10", cost: 50, type: "respect", value: 10 },
@@ -235,30 +240,40 @@ const shopItems = [
   { name: "Título: Lenda da Cidade", cost: 800, type: "title", value: "Lenda da Cidade" }
 ];
 
+// Tarefas específicas por missão
+const missionTasks = {
+  'm1': 'Dance com alguém na praça por 10 segundos.',
+  'm2': 'Entre na igreja e tire uma foto do altar.',
+  'm3': 'Grite "Cajazeiras!" e dê 3 pulinhos.',
+  'm4': 'Tire uma foto na frente do teatro.',
+  'm5': 'Tire uma selfie na Praça do Leblon.'
+};
+
+function getMissionType(title) {
+  const t = (title || '').toLowerCase();
+  if (t.includes('catedral') || t.includes('fé') || t.includes('igreja')) return 'church';
+  if (t.includes('cristo') || t.includes('alto') || t.includes('mirante')) return 'viewpoint';
+  if (t.includes('teatro') || t.includes('cultura')) return 'culture';
+  if (t.includes('praça') || t.includes('leblon') || t.includes('xamegão')) return 'square';
+  if (t.includes('academia') || t.includes('gym')) return 'gym';
+  return 'default';
+}
+
 function getBlipIcon(type) {
-  const colors = {
-    church: '#ffd700',
-    viewpoint: '#00ff88',
-    culture: '#ff69b4',
-    nature: '#00bfff',
-    square: '#ffa500',
-    default: '#c9a227'
+  const config = {
+    church:   { color: '#ffd700', icon: '⛪' },
+    viewpoint:{ color: '#00ff88', icon: '🏔' },
+    culture:  { color: '#ff69b4', icon: '🎭' },
+    square:   { color: '#ffa500', icon: '🏛' },
+    gym:      { color: '#ff4444', icon: '💪' },
+    default:  { color: '#c9a227', icon: '📍' }
   };
-  const icons = {
-    church: '✝',
-    viewpoint: '🏔',
-    culture: '🎭',
-    nature: '🌊',
-    square: '📍',
-    default: '●'
-  };
-  const color = colors[type] || colors.default;
-  const icon = icons[type] || icons.default;
+  const c = config[type] || config.default;
   return L.divIcon({
     className: '',
-    html: `<div class="gta-blip" style="background:${color}">${icon}</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14]
+    html: `<div class="gta-blip" style="background:${c.color}">${c.icon}</div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16]
   });
 }
 
@@ -327,12 +342,9 @@ function renderMissions() {
     list.appendChild(div);
 
     if (m.lat && m.lng && !done) {
-      const type = m.title.toLowerCase().includes('catedral') || m.title.toLowerCase().includes('fé') ? 'church' :
-                   m.title.toLowerCase().includes('cristo') ? 'viewpoint' :
-                   m.title.toLowerCase().includes('teatro') ? 'culture' :
-                   m.title.toLowerCase().includes('açude') ? 'nature' : 'square';
+      const type = getMissionType(m.title);
       markers[m.id] = L.marker([m.lat, m.lng], { icon: getBlipIcon(type) }).addTo(map)
-        .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br><button onclick="selectMissionById('${m.id}')">Traçar Rota</button>`);
+        .bindPopup(`<b>${m.title}</b><br>${m.description || ''}<br><button onclick="selectMissionById('${m.id}')">Traçar Rota</button>`);
     }
   });
 }
@@ -381,29 +393,50 @@ function clearRoute() {
   renderMissions();
 }
 
-async function autoClaimIfNear() {
-  if (!currentLat || !currentLng || claiming || !missions.length) return;
+function showTask(mission) {
+  pendingMission = mission;
+  const task = missionTasks[mission.id] || 'Complete a atividade no local e confirme.';
+  document.getElementById('task-title').textContent = 'Você chegou!';
+  document.getElementById('task-desc').textContent = task;
+  document.getElementById('task-modal').style.display = 'block';
+  playSound('sound-start');
+}
+
+function closeTask() {
+  document.getElementById('task-modal').style.display = 'none';
+  pendingMission = null;
+}
+
+async function completeCurrentMission() {
+  if (!pendingMission) return;
+  const m = pendingMission;
+  const res = await apiPost({action:'claimMission', missionId:m.id, nickname});
+  if (res.success) {
+    playSound('sound-complete');
+    player.points = (player.points || 0) + (m.points || 50);
+    player.respect = (player.respect || 0) + (m.respect || 10);
+    player.completed = player.completed || [];
+    if (!player.completed.includes(m.id)) player.completed.push(m.id);
+    await apiPost({action:'savePlayer', ...player, nickname});
+    closeTask();
+    clearRoute();
+    loadEverything();
+    alert('Missão concluída! Prêmio recebido.');
+  } else {
+    alert(res.message || 'Erro ao concluir.');
+  }
+}
+
+function checkArrival() {
+  if (!currentLat || !currentLng || !missions.length) return;
 
   for (const m of missions) {
     if (player.completed?.includes(m.id)) continue;
     if (!m.lat || !m.lng) continue;
 
     const dist = getDistance(currentLat, currentLng, m.lat, m.lng);
-    if (dist <= 12) {
-      claiming = true;
-      const res = await apiPost({action:'claimMission', missionId:m.id, nickname});
-      if (res.success) {
-        playSound('sound-complete');
-        player.points = (player.points || 0) + (m.points || 50);
-        player.respect = (player.respect || 0) + (m.respect || 10);
-        player.completed = player.completed || [];
-        if (!player.completed.includes(m.id)) player.completed.push(m.id);
-        await apiPost({action:'savePlayer', ...player, nickname});
-        alert(`Missão concluída automaticamente!\n${m.title}`);
-        clearRoute();
-        loadEverything();
-      }
-      claiming = false;
+    if (dist <= 15 && !pendingMission) {
+      showTask(m);
       break;
     }
   }
@@ -449,8 +482,8 @@ function startGPS() {
     }
 
     updateRoute();
-    autoClaimIfNear();
-  }, null, {enableHighAccuracy: true, maximumAge: 3000});
+    checkArrival();
+  }, null, {enableHighAccuracy: true, maximumAge: 2000});
 }
 
 function openShop() {
