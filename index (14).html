@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Cajazeiras GTA Online</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+body { margin:0; font-family:system-ui; background:#0d0d0d; color:#eee; height:100vh; overflow:hidden; }
+#map { height:100vh; }
+.panel { position:absolute; z-index:1000; background:rgba(15,15,20,0.95); border:2px solid #c9a227; border-radius:14px; padding:14px; }
+#missions { top:12px; left:12px; width:300px; max-height:65vh; overflow-y:auto; }
+#stats { top:12px; right:12px; width:190px; text-align:center; }
+.mission { background:rgba(255,255,255,0.05); margin:6px 0; padding:10px; border-radius:8px; border-left:4px solid #555; cursor:pointer; }
+.mission.unlocked { border-left-color:#c9a227; }
+.mission.completed { border-left-color:#22c55e; }
+.mission.active { border-left-color:#ff1493; background:rgba(255,20,147,0.18); }
+.btn { background:#c9a227; color:#111; border:none; padding:9px; border-radius:7px; font-weight:700; width:100%; margin-top:8px; cursor:pointer; }
+.stat span { color:#c9a227; font-weight:700; }
+
+/* Minimapa */
+#minimap-container {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: 4px solid #c9a227;
+  box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  overflow: hidden;
+  z-index: 1000;
+  background: #111;
+}
+#minimap { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Minimapa -->
+<div id="minimap-container">
+  <div id="minimap"></div>
+</div>
+
+<div id="missions" class="panel">
+  <h2 style="color:#c9a227; margin:0 0 10px 0">MISSÕES ONLINE</h2>
+  <div id="list"></div>
+</div>
+
+<div id="stats" class="panel">
+  <div>Pontos: <span id="pts">0</span></div>
+  <div>Respeito: <span id="rep">0</span></div>
+  <div>Dinheiro: <span id="cash">0</span></div>
+  <button class="btn" onclick="login()">Entrar / Nick</button>
+  <button class="btn" onclick="startGPS()">Ativar GPS</button>
+  <button class="btn" onclick="clearRoute()" style="background:#333;color:#fff">Limpar Rota</button>
+</div>
+
+<!-- Sons -->
+<audio id="sound-start" preload="auto">
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-video-game-win-2016.mp3" type="audio/mpeg">
+</audio>
+<audio id="sound-complete" preload="auto">
+  <source src="https://assets.mixkit.co/sfx/preview/mixkit-achievement-bell-600.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyjx4Gr8uKK_lU7eSr_0xj065mO1SBZxUAi01tCynm75JbyqGi-D-16eMWMM6y8UjKQ/exec';
+const map = L.map('map', { zoomControl: false }).setView([-6.890, -38.555], 14);
+const miniMap = L.map('minimap', { 
+  zoomControl: false, 
+  attributionControl: false,
+  dragging: false,
+  scrollWheelZoom: false,
+  doubleClickZoom: false
+}).setView([-6.890, -38.555], 16);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19}).addTo(miniMap);
+
+let nickname = localStorage.getItem('nickname') || '';
+let player = {points:0, respect:0, cash:0, completed:[]};
+let missions = [];
+let markers = {};
+let playerMarker = null;
+let miniPlayerMarker = null;
+let watchId = null;
+let routeLayer = null;
+let activeMission = null;
+let lastRouteUpdate = 0;
+
+async function apiGet(params) {
+  const res = await fetch(API + '?' + new URLSearchParams(params));
+  return res.json();
+}
+async function apiPost(data) {
+  const res = await fetch(API, {method:'POST', body:JSON.stringify(data)});
+  return res.json();
+}
+
+async function loadEverything() {
+  if (!nickname) return;
+  player = await apiGet({action:'getPlayer', nickname});
+  missions = await apiGet({action:'getMissions'});
+  updateUI();
+  renderMissions();
+}
+
+function updateUI() {
+  document.getElementById('pts').textContent = player.points || 0;
+  document.getElementById('rep').textContent = player.respect || 0;
+  document.getElementById('cash').textContent = player.cash || 0;
+}
+
+function playSound(id) {
+  const audio = document.getElementById(id);
+  if (audio) {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+}
+
+function renderMissions() {
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+
+  missions.forEach(m => {
+    const done = player.completed?.includes(m.id);
+    const div = document.createElement('div');
+    div.className = `mission ${done ? 'completed' : 'unlocked'} ${activeMission?.id === m.id ? 'active' : ''}`;
+    div.innerHTML = `<strong>${m.title}</strong><br><small>${m.description || ''}</small>`;
+    div.onclick = () => selectMission(m);
+    list.appendChild(div);
+
+    if (m.lat && m.lng) {
+      markers[m.id] = L.marker([m.lat, m.lng]).addTo(map)
+        .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br>
+          <button onclick="selectMissionById('${m.id}')">Traçar Rota</button><br>
+          <button onclick="claim('${m.id}')">Cheguei primeiro!</button>`);
+    }
+  });
+}
+
+function selectMissionById(id) {
+  const m = missions.find(x => x.id === id);
+  if (m) selectMission(m);
+}
+
+function selectMission(m) {
+  activeMission = m;
+  playSound('sound-start');
+  renderMissions();
+  updateRoute();
+}
+
+async function updateRoute() {
+  if (!activeMission || !playerMarker) return;
+  const now = Date.now();
+  if (now - lastRouteUpdate < 4000) return;
+  lastRouteUpdate = now;
+
+  const pos = playerMarker.getLatLng();
+  const url = `https://router.project-osrm.org/route/v1/driving/${pos.lng},${pos.lat};${activeMission.lng},${activeMission.lat}?overview=full&geometries=geojson`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.routes?.[0]) {
+      if (routeLayer) map.removeLayer(routeLayer);
+      const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+      routeLayer = L.polyline(coords, {
+        color: '#ff1493',
+        weight: 7,
+        opacity: 0.92,
+        dashArray: '12, 10'
+      }).addTo(map);
+    }
+  } catch (e) {}
+}
+
+function clearRoute() {
+  activeMission = null;
+  if (routeLayer) map.removeLayer(routeLayer);
+  routeLayer = null;
+  renderMissions();
+}
+
+async function claim(id) {
+  const res = await apiPost({action:'claimMission', missionId:id, nickname});
+  if (res.success) {
+    playSound('sound-complete');
+    player.points = (player.points || 0) + 100;
+    player.completed = player.completed || [];
+    if (!player.completed.includes(id)) player.completed.push(id);
+    await apiPost({action:'savePlayer', ...player, nickname});
+    clearRoute();
+    loadEverything();
+  }
+  alert(res.message);
+}
+
+function login() {
+  nickname = prompt('Digite seu nick:') || 'Jogador' + Math.floor(Math.random()*1000);
+  localStorage.setItem('nickname', nickname);
+  loadEverything();
+}
+
+function startGPS() {
+  if (!navigator.geolocation) return alert('GPS não disponível');
+  if (watchId) navigator.geolocation.clearWatch(watchId);
+
+  watchId = navigator.geolocation.watchPosition(pos => {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+
+    if (!playerMarker) {
+      playerMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: '<div style="background:#3b82f6;border:3px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 0 10px #3b82f6"></div>',
+          iconSize: [16,16], iconAnchor: [8,8]
+        })
+      }).addTo(map);
+    } else {
+      playerMarker.setLatLng([lat, lng]);
+    }
+
+    // Atualiza minimapa
+    miniMap.setView([lat, lng], 16);
+    if (!miniPlayerMarker) {
+      miniPlayerMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: '<div style="background:#3b82f6;border:2px solid #fff;border-radius:50%;width:12px;height:12px"></div>',
+          iconSize: [12,12], iconAnchor: [6,6]
+        })
+      }).addTo(miniMap);
+    } else {
+      miniPlayerMarker.setLatLng([lat, lng]);
+    }
+
+    updateRoute();
+  }, null, {enableHighAccuracy: true});
+}
+
+setInterval(loadEverything, 10000);
+if (nickname) loadEverything();
+</script>
+</body>
+</html>
