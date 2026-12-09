@@ -132,6 +132,21 @@ body {
   align-items: center;
 }
 
+/* Ícones estilo GTA */
+.gta-blip {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: bold;
+  color: #000;
+  box-shadow: 0 0 8px rgba(0,0,0,0.6);
+}
+
 @media (max-width: 600px) {
   #player-card { top: 8px; left: 8px; padding: 8px 12px; }
   #avatar { width: 44px; height: 44px; }
@@ -170,7 +185,6 @@ body {
   <div id="minimap"></div>
 </div>
 
-<!-- Loja -->
 <div id="shop-modal">
   <h2 style="color:#c9a227; margin-bottom:15px;">Loja Virtual</h2>
   <div id="shop-items"></div>
@@ -210,6 +224,7 @@ let activeMission = null;
 let lastRouteUpdate = 0;
 let currentLat = null;
 let currentLng = null;
+let claiming = false;
 
 const shopItems = [
   { name: "Respeito +10", cost: 50, type: "respect", value: 10 },
@@ -219,6 +234,33 @@ const shopItems = [
   { name: "Título: Respeitado", cost: 300, type: "title", value: "Respeitado" },
   { name: "Título: Lenda da Cidade", cost: 800, type: "title", value: "Lenda da Cidade" }
 ];
+
+function getBlipIcon(type) {
+  const colors = {
+    church: '#ffd700',
+    viewpoint: '#00ff88',
+    culture: '#ff69b4',
+    nature: '#00bfff',
+    square: '#ffa500',
+    default: '#c9a227'
+  };
+  const icons = {
+    church: '✝',
+    viewpoint: '🏔',
+    culture: '🎭',
+    nature: '🌊',
+    square: '📍',
+    default: '●'
+  };
+  const color = colors[type] || colors.default;
+  const icon = icons[type] || icons.default;
+  return L.divIcon({
+    className: '',
+    html: `<div class="gta-blip" style="background:${color}">${icon}</div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14]
+  });
+}
 
 function updateAvatar() {
   if (!nickname) return;
@@ -260,7 +302,7 @@ function playSound(id) {
 }
 
 function getDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000; // metros
+  const R = 6371000;
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
   const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
@@ -284,11 +326,13 @@ function renderMissions() {
     div.onclick = () => selectMission(m);
     list.appendChild(div);
 
-    if (m.lat && m.lng) {
-      markers[m.id] = L.marker([m.lat, m.lng]).addTo(map)
-        .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br>
-          <button onclick="selectMissionById('${m.id}')">Traçar Rota</button><br>
-          <button onclick="claim('${m.id}')">Cheguei (GPS)</button>`);
+    if (m.lat && m.lng && !done) {
+      const type = m.title.toLowerCase().includes('catedral') || m.title.toLowerCase().includes('fé') ? 'church' :
+                   m.title.toLowerCase().includes('cristo') ? 'viewpoint' :
+                   m.title.toLowerCase().includes('teatro') ? 'culture' :
+                   m.title.toLowerCase().includes('açude') ? 'nature' : 'square';
+      markers[m.id] = L.marker([m.lat, m.lng], { icon: getBlipIcon(type) }).addTo(map)
+        .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br><button onclick="selectMissionById('${m.id}')">Traçar Rota</button>`);
     }
   });
 }
@@ -337,32 +381,31 @@ function clearRoute() {
   renderMissions();
 }
 
-async function claim(id) {
-  if (!currentLat || !currentLng) {
-    return alert('Ative o GPS primeiro e espere a localização aparecer.');
-  }
+async function autoClaimIfNear() {
+  if (!currentLat || !currentLng || claiming || !missions.length) return;
 
-  const mission = missions.find(m => m.id === id);
-  if (!mission) return alert('Missão não encontrada.');
+  for (const m of missions) {
+    if (player.completed?.includes(m.id)) continue;
+    if (!m.lat || !m.lng) continue;
 
-  const distance = getDistance(currentLat, currentLng, mission.lat, mission.lng);
-  if (distance > 12) {
-    return alert(`Você está muito longe! (${Math.round(distance)} metros)\nChegue a menos de 12 metros do ponto.`);
-  }
-
-  const res = await apiPost({action:'claimMission', missionId:id, nickname});
-  if (res.success) {
-    playSound('sound-complete');
-    player.points = (player.points || 0) + (mission.points || 50);
-    player.respect = (player.respect || 0) + (mission.respect || 10);
-    player.completed = player.completed || [];
-    if (!player.completed.includes(id)) player.completed.push(id);
-    await apiPost({action:'savePlayer', ...player, nickname});
-    clearRoute();
-    loadEverything();
-    alert('Missão concluída! Prêmio recebido.');
-  } else {
-    alert(res.message || 'Não foi possível reivindicar.');
+    const dist = getDistance(currentLat, currentLng, m.lat, m.lng);
+    if (dist <= 12) {
+      claiming = true;
+      const res = await apiPost({action:'claimMission', missionId:m.id, nickname});
+      if (res.success) {
+        playSound('sound-complete');
+        player.points = (player.points || 0) + (m.points || 50);
+        player.respect = (player.respect || 0) + (m.respect || 10);
+        player.completed = player.completed || [];
+        if (!player.completed.includes(m.id)) player.completed.push(m.id);
+        await apiPost({action:'savePlayer', ...player, nickname});
+        alert(`Missão concluída automaticamente!\n${m.title}`);
+        clearRoute();
+        loadEverything();
+      }
+      claiming = false;
+      break;
+    }
   }
 }
 
@@ -406,7 +449,8 @@ function startGPS() {
     }
 
     updateRoute();
-  }, null, {enableHighAccuracy: true});
+    autoClaimIfNear();
+  }, null, {enableHighAccuracy: true, maximumAge: 3000});
 }
 
 function openShop() {
