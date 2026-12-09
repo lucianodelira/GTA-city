@@ -17,7 +17,6 @@ body {
 }
 #map { height: 100vh; width: 100%; }
 
-/* Player Card (topo) */
 #player-card {
   position: absolute;
   top: 12px;
@@ -45,7 +44,6 @@ body {
 #player-nick { font-weight: 700; font-size: 1.1em; color: #c9a227; }
 #player-stats { font-size: 0.85em; color: #ccc; }
 
-/* Painéis */
 .panel {
   position: absolute;
   z-index: 1000;
@@ -93,7 +91,6 @@ body {
 }
 .btn.secondary { background: #333; color: #fff; }
 
-/* Minimapa */
 #minimap-container {
   position: absolute;
   bottom: 20px;
@@ -109,7 +106,32 @@ body {
 }
 #minimap { width: 100%; height: 100%; }
 
-/* Responsivo */
+#shop-modal {
+  display: none;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2000;
+  background: rgba(15,15,20,0.96);
+  border: 2px solid #c9a227;
+  border-radius: 16px;
+  padding: 20px;
+  width: 90%;
+  max-width: 380px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.shop-item {
+  background: rgba(255,255,255,0.06);
+  margin: 10px 0;
+  padding: 12px;
+  border-radius: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 @media (max-width: 600px) {
   #player-card { top: 8px; left: 8px; padding: 8px 12px; }
   #avatar { width: 44px; height: 44px; }
@@ -122,7 +144,6 @@ body {
 <body>
 <div id="map"></div>
 
-<!-- Player Card -->
 <div id="player-card">
   <img id="avatar" src="" alt="Avatar">
   <div id="player-info">
@@ -133,25 +154,29 @@ body {
   </div>
 </div>
 
-<!-- Missões -->
 <div id="missions" class="panel">
   <h2 style="color:#c9a227; margin:0 0 10px 0; font-size:1.1em">MISSÕES</h2>
   <div id="list"></div>
 </div>
 
-<!-- Ações -->
 <div id="actions" class="panel">
   <button class="btn" onclick="login()">Entrar / Mudar Nick</button>
   <button class="btn" onclick="startGPS()">Ativar GPS</button>
+  <button class="btn" onclick="openShop()">Loja</button>
   <button class="btn secondary" onclick="clearRoute()">Limpar Rota</button>
 </div>
 
-<!-- Minimapa -->
 <div id="minimap-container">
   <div id="minimap"></div>
 </div>
 
-<!-- Sons -->
+<!-- Loja -->
+<div id="shop-modal">
+  <h2 style="color:#c9a227; margin-bottom:15px;">Loja Virtual</h2>
+  <div id="shop-items"></div>
+  <button class="btn secondary" onclick="closeShop()" style="margin-top:15px;">Fechar</button>
+</div>
+
 <audio id="sound-start" preload="auto">
   <source src="https://assets.mixkit.co/sfx/preview/mixkit-video-game-win-2016.mp3" type="audio/mpeg">
 </audio>
@@ -183,6 +208,17 @@ let watchId = null;
 let routeLayer = null;
 let activeMission = null;
 let lastRouteUpdate = 0;
+let currentLat = null;
+let currentLng = null;
+
+const shopItems = [
+  { name: "Respeito +10", cost: 50, type: "respect", value: 10 },
+  { name: "Dinheiro R$ 50", cost: 80, type: "cash", value: 50 },
+  { name: "Respeito +25", cost: 120, type: "respect", value: 25 },
+  { name: "Dinheiro R$ 150", cost: 200, type: "cash", value: 150 },
+  { name: "Título: Respeitado", cost: 300, type: "title", value: "Respeitado" },
+  { name: "Título: Lenda da Cidade", cost: 800, type: "title", value: "Lenda da Cidade" }
+];
 
 function updateAvatar() {
   if (!nickname) return;
@@ -223,6 +259,17 @@ function playSound(id) {
   }
 }
 
+function getDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371000; // metros
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
 function renderMissions() {
   const list = document.getElementById('list');
   list.innerHTML = '';
@@ -241,7 +288,7 @@ function renderMissions() {
       markers[m.id] = L.marker([m.lat, m.lng]).addTo(map)
         .bindPopup(`<b>${m.title}</b><br>${m.prize || ''}<br>
           <button onclick="selectMissionById('${m.id}')">Traçar Rota</button><br>
-          <button onclick="claim('${m.id}')">Cheguei primeiro!</button>`);
+          <button onclick="claim('${m.id}')">Cheguei (GPS)</button>`);
     }
   });
 }
@@ -291,17 +338,32 @@ function clearRoute() {
 }
 
 async function claim(id) {
+  if (!currentLat || !currentLng) {
+    return alert('Ative o GPS primeiro e espere a localização aparecer.');
+  }
+
+  const mission = missions.find(m => m.id === id);
+  if (!mission) return alert('Missão não encontrada.');
+
+  const distance = getDistance(currentLat, currentLng, mission.lat, mission.lng);
+  if (distance > 12) {
+    return alert(`Você está muito longe! (${Math.round(distance)} metros)\nChegue a menos de 12 metros do ponto.`);
+  }
+
   const res = await apiPost({action:'claimMission', missionId:id, nickname});
   if (res.success) {
     playSound('sound-complete');
-    player.points = (player.points || 0) + 100;
+    player.points = (player.points || 0) + (mission.points || 50);
+    player.respect = (player.respect || 0) + (mission.respect || 10);
     player.completed = player.completed || [];
     if (!player.completed.includes(id)) player.completed.push(id);
     await apiPost({action:'savePlayer', ...player, nickname});
     clearRoute();
     loadEverything();
+    alert('Missão concluída! Prêmio recebido.');
+  } else {
+    alert(res.message || 'Não foi possível reivindicar.');
   }
-  alert(res.message);
 }
 
 function login() {
@@ -317,37 +379,70 @@ function startGPS() {
   if (watchId) navigator.geolocation.clearWatch(watchId);
 
   watchId = navigator.geolocation.watchPosition(pos => {
-    const lat = pos.coords.latitude;
-    const lng = pos.coords.longitude;
+    currentLat = pos.coords.latitude;
+    currentLng = pos.coords.longitude;
 
     if (!playerMarker) {
-      playerMarker = L.marker([lat, lng], {
+      playerMarker = L.marker([currentLat, currentLng], {
         icon: L.divIcon({
           html: '<div style="background:#3b82f6;border:3px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 0 10px #3b82f6"></div>',
           iconSize: [16,16], iconAnchor: [8,8]
         })
       }).addTo(map);
     } else {
-      playerMarker.setLatLng([lat, lng]);
+      playerMarker.setLatLng([currentLat, currentLng]);
     }
 
-    miniMap.setView([lat, lng], 16);
+    miniMap.setView([currentLat, currentLng], 16);
     if (!miniPlayerMarker) {
-      miniPlayerMarker = L.marker([lat, lng], {
+      miniPlayerMarker = L.marker([currentLat, currentLng], {
         icon: L.divIcon({
           html: '<div style="background:#3b82f6;border:2px solid #fff;border-radius:50%;width:12px;height:12px"></div>',
           iconSize: [12,12], iconAnchor: [6,6]
         })
       }).addTo(miniMap);
     } else {
-      miniPlayerMarker.setLatLng([lat, lng]);
+      miniPlayerMarker.setLatLng([currentLat, currentLng]);
     }
 
     updateRoute();
   }, null, {enableHighAccuracy: true});
 }
 
-// Inicialização
+function openShop() {
+  const container = document.getElementById('shop-items');
+  container.innerHTML = shopItems.map((item, i) => `
+    <div class="shop-item">
+      <div>
+        <strong>${item.name}</strong><br>
+        <small>${item.cost} pontos</small>
+      </div>
+      <button class="btn" style="width:auto; padding:8px 14px;" onclick="buy(${i})">Comprar</button>
+    </div>
+  `).join('');
+  document.getElementById('shop-modal').style.display = 'block';
+}
+
+function closeShop() {
+  document.getElementById('shop-modal').style.display = 'none';
+}
+
+async function buy(index) {
+  const item = shopItems[index];
+  if ((player.points || 0) < item.cost) {
+    return alert('Pontos insuficientes!');
+  }
+  player.points -= item.cost;
+  if (item.type === 'respect') player.respect = (player.respect || 0) + item.value;
+  if (item.type === 'cash') player.cash = (player.cash || 0) + item.value;
+  if (item.type === 'title') alert('Título desbloqueado: ' + item.value);
+
+  await apiPost({action:'savePlayer', ...player, nickname});
+  updateUI();
+  alert('Compra realizada com sucesso!');
+  openShop();
+}
+
 updateAvatar();
 setInterval(loadEverything, 10000);
 if (nickname) loadEverything();
