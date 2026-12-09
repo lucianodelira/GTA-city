@@ -3,59 +3,152 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Cajazeiras GTA Online</title>
+<title>Cajazeiras GTA</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-body { margin:0; font-family:system-ui; background:#0d0d0d; color:#eee; height:100vh; overflow:hidden; }
-#map { height:100vh; }
-.panel { position:absolute; z-index:1000; background:rgba(15,15,20,0.95); border:2px solid #c9a227; border-radius:14px; padding:14px; }
-#missions { top:12px; left:12px; width:300px; max-height:65vh; overflow-y:auto; }
-#stats { top:12px; right:12px; width:190px; text-align:center; }
-.mission { background:rgba(255,255,255,0.05); margin:6px 0; padding:10px; border-radius:8px; border-left:4px solid #555; cursor:pointer; }
-.mission.unlocked { border-left-color:#c9a227; }
-.mission.completed { border-left-color:#22c55e; }
-.mission.active { border-left-color:#ff1493; background:rgba(255,20,147,0.18); }
-.btn { background:#c9a227; color:#111; border:none; padding:9px; border-radius:7px; font-weight:700; width:100%; margin-top:8px; cursor:pointer; }
-.stat span { color:#c9a227; font-weight:700; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { 
+  font-family: system-ui, -apple-system, sans-serif; 
+  background: #0a0a0a; 
+  color: #eee; 
+  height: 100vh; 
+  overflow: hidden; 
+}
+#map { height: 100vh; width: 100%; }
+
+/* Player Card (topo) */
+#player-card {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1000;
+  background: rgba(15,15,20,0.92);
+  border: 2px solid #c9a227;
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 200px;
+  backdrop-filter: blur(8px);
+}
+#avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #c9a227;
+  background: #222;
+  object-fit: cover;
+}
+#player-info { line-height: 1.3; }
+#player-nick { font-weight: 700; font-size: 1.1em; color: #c9a227; }
+#player-stats { font-size: 0.85em; color: #ccc; }
+
+/* Painéis */
+.panel {
+  position: absolute;
+  z-index: 1000;
+  background: rgba(15,15,20,0.94);
+  border: 2px solid #c9a227;
+  border-radius: 16px;
+  padding: 14px;
+  backdrop-filter: blur(6px);
+}
+#missions {
+  top: 90px;
+  left: 12px;
+  width: 280px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+#actions {
+  bottom: 20px;
+  right: 12px;
+  width: 200px;
+  text-align: center;
+}
+.mission {
+  background: rgba(255,255,255,0.05);
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 10px;
+  border-left: 4px solid #555;
+  cursor: pointer;
+}
+.mission.unlocked { border-left-color: #c9a227; }
+.mission.completed { border-left-color: #22c55e; opacity: 0.7; }
+.mission.active { border-left-color: #ff1493; background: rgba(255,20,147,0.15); }
+.btn {
+  background: #c9a227;
+  color: #111;
+  border: none;
+  padding: 10px;
+  border-radius: 10px;
+  font-weight: 700;
+  width: 100%;
+  margin-top: 8px;
+  cursor: pointer;
+  font-size: 0.95em;
+}
+.btn.secondary { background: #333; color: #fff; }
 
 /* Minimapa */
 #minimap-container {
   position: absolute;
   bottom: 20px;
-  left: 20px;
-  width: 180px;
-  height: 180px;
+  left: 12px;
+  width: 150px;
+  height: 150px;
   border-radius: 50%;
   border: 4px solid #c9a227;
-  box-shadow: 0 0 20px rgba(0,0,0,0.8);
+  box-shadow: 0 0 20px rgba(0,0,0,0.7);
   overflow: hidden;
   z-index: 1000;
   background: #111;
 }
 #minimap { width: 100%; height: 100%; }
+
+/* Responsivo */
+@media (max-width: 600px) {
+  #player-card { top: 8px; left: 8px; padding: 8px 12px; }
+  #avatar { width: 44px; height: 44px; }
+  #missions { top: 78px; left: 8px; width: 230px; max-height: 50vh; }
+  #actions { bottom: 10px; right: 8px; width: 160px; }
+  #minimap-container { width: 120px; height: 120px; bottom: 10px; left: 8px; }
+}
 </style>
 </head>
 <body>
 <div id="map"></div>
 
-<!-- Minimapa -->
-<div id="minimap-container">
-  <div id="minimap"></div>
+<!-- Player Card -->
+<div id="player-card">
+  <img id="avatar" src="" alt="Avatar">
+  <div id="player-info">
+    <div id="player-nick">Sem Nick</div>
+    <div id="player-stats">
+      Pts: <span id="pts">0</span> | Resp: <span id="rep">0</span> | $: <span id="cash">0</span>
+    </div>
+  </div>
 </div>
 
+<!-- Missões -->
 <div id="missions" class="panel">
-  <h2 style="color:#c9a227; margin:0 0 10px 0">MISSÕES ONLINE</h2>
+  <h2 style="color:#c9a227; margin:0 0 10px 0; font-size:1.1em">MISSÕES</h2>
   <div id="list"></div>
 </div>
 
-<div id="stats" class="panel">
-  <div>Pontos: <span id="pts">0</span></div>
-  <div>Respeito: <span id="rep">0</span></div>
-  <div>Dinheiro: <span id="cash">0</span></div>
-  <button class="btn" onclick="login()">Entrar / Nick</button>
+<!-- Ações -->
+<div id="actions" class="panel">
+  <button class="btn" onclick="login()">Entrar / Mudar Nick</button>
   <button class="btn" onclick="startGPS()">Ativar GPS</button>
-  <button class="btn" onclick="clearRoute()" style="background:#333;color:#fff">Limpar Rota</button>
+  <button class="btn secondary" onclick="clearRoute()">Limpar Rota</button>
+</div>
+
+<!-- Minimapa -->
+<div id="minimap-container">
+  <div id="minimap"></div>
 </div>
 
 <!-- Sons -->
@@ -91,6 +184,13 @@ let routeLayer = null;
 let activeMission = null;
 let lastRouteUpdate = 0;
 
+function updateAvatar() {
+  if (!nickname) return;
+  const seed = encodeURIComponent(nickname);
+  document.getElementById('avatar').src = `https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}&backgroundColor=c9a227`;
+  document.getElementById('player-nick').textContent = nickname;
+}
+
 async function apiGet(params) {
   const res = await fetch(API + '?' + new URLSearchParams(params));
   return res.json();
@@ -106,6 +206,7 @@ async function loadEverything() {
   missions = await apiGet({action:'getMissions'});
   updateUI();
   renderMissions();
+  updateAvatar();
 }
 
 function updateUI() {
@@ -204,8 +305,10 @@ async function claim(id) {
 }
 
 function login() {
-  nickname = prompt('Digite seu nick:') || 'Jogador' + Math.floor(Math.random()*1000);
+  const newNick = prompt('Digite seu nick:') || 'Jogador' + Math.floor(Math.random()*1000);
+  nickname = newNick.trim();
   localStorage.setItem('nickname', nickname);
+  updateAvatar();
   loadEverything();
 }
 
@@ -228,7 +331,6 @@ function startGPS() {
       playerMarker.setLatLng([lat, lng]);
     }
 
-    // Atualiza minimapa
     miniMap.setView([lat, lng], 16);
     if (!miniPlayerMarker) {
       miniPlayerMarker = L.marker([lat, lng], {
@@ -245,6 +347,8 @@ function startGPS() {
   }, null, {enableHighAccuracy: true});
 }
 
+// Inicialização
+updateAvatar();
 setInterval(loadEverything, 10000);
 if (nickname) loadEverything();
 </script>
