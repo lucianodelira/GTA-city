@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Cajazeiras GTA</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0a0a0a;
+  color: #eee;
+  padding: 20px;
+  min-height: 100vh;
+}
+.container {
+  max-width: 600px;
+  margin: 0 auto;
+}
+h1 {
+  color: #c9a227;
+  margin-bottom: 20px;
+  text-align: center;
+}
+.card {
+  background: rgba(20,20,25,0.95);
+  border: 2px solid #c9a227;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+label {
+  display: block;
+  margin: 12px 0 4px;
+  font-weight: 600;
+  color: #c9a227;
+}
+input, textarea {
+  width: 100%;
+  padding: 10px;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  color: #fff;
+  border-radius: 8px;
+  font-size: 1em;
+}
+textarea { min-height: 80px; resize: vertical; }
+.btn {
+  background: #c9a227;
+  color: #111;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 10px;
+  font-weight: 700;
+  width: 100%;
+  margin-top: 12px;
+  cursor: pointer;
+  font-size: 1em;
+}
+.btn:hover { background: #e0b84d; }
+.btn.danger {
+  background: #dc2626;
+  color: #fff;
+  width: auto;
+  padding: 6px 12px;
+  margin-left: 10px;
+  font-size: 0.85em;
+}
+.btn.secondary {
+  background: #333;
+  color: #fff;
+}
+.mission-item {
+  background: #1a1a1a;
+  padding: 12px;
+  border-radius: 8px;
+  margin: 8px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mission-item strong { color: #fff; }
+.mission-item small { color: #aaa; display: block; }
+#status {
+  text-align: center;
+  margin: 10px 0;
+  min-height: 24px;
+  color: #22c55e;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Painel Admin<br>Missões Temporárias</h1>
+
+  <div class="card">
+    <h2 style="color:#c9a227; margin-bottom:10px;">Criar Nova Missão</h2>
+    <label>Título</label>
+    <input id="title" placeholder="Ex: Foto do Céu">
+
+    <label>Descrição / Tarefa</label>
+    <textarea id="desc" placeholder="Ex: Tire uma foto do céu neste local"></textarea>
+
+    <label>Latitude</label>
+    <input id="lat" type="number" step="any" placeholder="-6.890">
+
+    <label>Longitude</label>
+    <input id="lng" type="number" step="any" placeholder="-38.555">
+
+    <label>Pontos</label>
+    <input id="points" type="number" value="50">
+
+    <label>Respeito</label>
+    <input id="respect" type="number" value="10">
+
+    <button class="btn" onclick="createMission()">Criar Missão</button>
+  </div>
+
+  <div class="card">
+    <h2 style="color:#c9a227; margin-bottom:10px;">Missões Ativas</h2>
+    <div id="status"></div>
+    <div id="list"></div>
+    <button class="btn secondary" onclick="loadMissions()">Atualizar Lista</button>
+  </div>
+</div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyjx4Gr8uKK_lU7eSr_0xj065mO1SBZxUAi01tCynm75JbyqGi-D-16eMWMM6y8UjKQ/exec';
+
+async function apiPost(data) {
+  const res = await fetch(API, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+  return res.json();
+}
+
+async function apiGet(params) {
+  const res = await fetch(API + '?' + new URLSearchParams(params));
+  return res.json();
+}
+
+async function loadMissions() {
+  const status = document.getElementById('status');
+  status.textContent = 'Carregando...';
+  try {
+    const missions = await apiGet({ action: 'getMissions' });
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+
+    if (!missions || missions.length === 0) {
+      list.innerHTML = '<p style="color:#aaa">Nenhuma missão ativa.</p>';
+      status.textContent = '';
+      return;
+    }
+
+    missions.forEach(m => {
+      const div = document.createElement('div');
+      div.className = 'mission-item';
+      div.innerHTML = `
+        <div>
+          <strong>${m.title || 'Sem título'}</strong>
+          <small>${m.description || ''} | ${m.lat}, ${m.lng}</small>
+        </div>
+        <button class="btn danger" onclick="deleteMission('${m.id}')">Desativar</button>
+      `;
+      list.appendChild(div);
+    });
+    status.textContent = missions.length + ' missão(ões) ativa(s)';
+  } catch (e) {
+    status.textContent = 'Erro ao carregar';
+    console.error(e);
+  }
+}
+
+async function createMission() {
+  const title = document.getElementById('title').value.trim();
+  const desc = document.getElementById('desc').value.trim();
+  const lat = parseFloat(document.getElementById('lat').value);
+  const lng = parseFloat(document.getElementById('lng').value);
+  const points = parseInt(document.getElementById('points').value) || 50;
+  const respect = parseInt(document.getElementById('respect').value) || 10;
+
+  if (!title || isNaN(lat) || isNaN(lng)) {
+    alert('Preencha título, latitude e longitude.');
+    return;
+  }
+
+  const status = document.getElementById('status');
+  status.textContent = 'Criando...';
+
+  const res = await apiPost({
+    action: 'createMission',
+    title,
+    description: desc,
+    lat,
+    lng,
+    points,
+    respect,
+    prize: points + ' pts',
+    createdBy: 'admin'
+  });
+
+  if (res.success) {
+    alert('Missão criada com sucesso!');
+    document.getElementById('title').value = '';
+    document.getElementById('desc').value = '';
+    document.getElementById('lat').value = '';
+    document.getElementById('lng').value = '';
+    loadMissions();
+  } else {
+    alert('Erro ao criar missão.');
+    status.textContent = '';
+  }
+}
+
+async function deleteMission(id) {
+  if (!confirm('Desativar esta missão?')) return;
+  const res = await apiPost({ action: 'deleteMission', missionId: id });
+  if (res.success) {
+    alert('Missão desativada.');
+    loadMissions();
+  } else {
+    alert('Erro ao desativar.');
+  }
+}
+
+// Carrega ao abrir
+loadMissions();
+</script>
+</body>
+</html>
