@@ -12,13 +12,13 @@ body { font-family: system-ui, -apple-system, sans-serif; background: #0a0a0a; c
 
 #cover {
   position: fixed; inset: 0; z-index: 9999;
-  background: #000 url('https://assets.mixkit.co/videos/preview/mixkit-city-at-night-with-neon-lights-4153-large.mp4') center/cover no-repeat;
+  background: #111 url('gta-6-style-cover-1.jpg') center/cover no-repeat;
   display: flex; align-items: center; justify-content: center;
   flex-direction: column; text-align: center;
 }
 #cover::before {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.75) 100%);
+  background: rgba(0,0,0,0.55);
 }
 #cover-content { position: relative; z-index: 2; padding: 20px; max-width: 420px; }
 #cover h1 { font-size: 2.8em; color: #c9a227; text-shadow: 0 0 20px #ff1493; margin-bottom: 8px; letter-spacing: 2px; }
@@ -374,4 +374,14 @@ async function openRanking() {
 function closeRanking() { document.getElementById('ranking-modal').style.display = 'none'; }
 function logout() {
   if (!confirm('Sair da conta?')) return;
-  nickname = ''; 
+  nickname = ''; password = '';
+  player = {points:0, respect:0, cash:0, completed:[]};
+  localStorage.removeItem('nickname'); localStorage.removeItem('password');
+  location.reload();
+}
+
+if (nickname && password) unlockGame();
+setInterval(() => { if (nickname && password) loadEverything(); }, 10000);
+</script>
+</body>
+</html>
